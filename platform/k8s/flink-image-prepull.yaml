@@ -1,0 +1,16 @@
+# Pulls the Flink runtime image onto the node ahead of time, so the first Flink statement
+# starts in seconds instead of waiting for a ~1 GB image pull on stage.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: flink-image-prepull
+  namespace: confluent
+spec:
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pull
+          image: confluentinc/cp-flink-sql:1.19-cp12
+          command: ["true"]

@@ -1,0 +1,12 @@
+# Exposes the CMF REST API on 127.0.0.1:9876 through the kind mapping (for the confluent CLI / curl / agents / MCP).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cmf-external
+  namespace: confluent
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: confluent-manager-for-apache-flink
+  ports:
+    - {name: http, port: 80, targetPort: 8080, nodePort: 30084}

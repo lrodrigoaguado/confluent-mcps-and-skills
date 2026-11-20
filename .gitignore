@@ -1,0 +1,61 @@
+# Never commit: runtime state, caches, credentials, local agent settings, build output.
+# config.env is NOT a secret (versions and paths) and must stay tracked: do not add a blanket *.env.
+
+# --- Runtime state and caches of this repository ---
+.run/
+.cache/
+
+# --- The demo folder, if DEMO_FOLDER_NAME ever points inside the clone ---
+/payments-platform/
+
+# --- Credentials and cluster access ---
+.env
+.env.*
+!.env.example
+secrets.env
+config.yaml
+credentials.yaml
+mcp-confluent.yaml
+.kube/
+kubeconfig*
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+*.keystore
+*.truststore
+
+# --- Local agent settings (Claude Code, IBM Bob) ---
+.claude/settings.local.json
+CLAUDE.local.md
+.bob/mcp-confluent.yaml
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# --- Java / Node build output ---
+target/
+build/
+.gradle/
+node_modules/
+
+# --- Logs, pids and scratch files ---
+*.log
+*.pid
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+
+# --- Editors and OS ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

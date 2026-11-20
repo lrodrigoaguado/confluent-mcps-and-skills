@@ -1,0 +1,15 @@
+# Exposes the Kafka REST API that is embedded in the brokers (port 8090) on localhost:18090.
+# The MCP server needs it for get-topic-config / alter-topic-config.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-rest-external
+  namespace: confluent
+spec:
+  type: NodePort
+  selector:
+    app: kafka
+    clusterId: confluent
+    type: kafka
+  ports:
+    - {name: rest, port: 8090, targetPort: 8090, nodePort: 30090}

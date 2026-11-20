@@ -1,0 +1,17 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: ai-dev
+# Single node. NodePorts are published on localhost so host tools (the MCP server,
+# kcat, curl...) can reach the cluster without port-forwards.
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - {containerPort: 30092, hostPort: 30092}   # Kafka bootstrap
+      - {containerPort: 30093, hostPort: 30093}   # Kafka broker 0
+      - {containerPort: 30094, hostPort: 30094}   # Kafka broker 1
+      - {containerPort: 30095, hostPort: 30095}   # Kafka broker 2
+      - {containerPort: 30081, hostPort: 18081}    # Schema Registry
+      - {containerPort: 30090, hostPort: 18090}    # Kafka REST API (embedded in the brokers)
+      - {containerPort: 30083, hostPort: 18083}    # Kafka Connect REST
+      - {containerPort: 30084, hostPort: 9876, listenAddress: "127.0.0.1"}  # CMF REST + MCP (Flink); 9876 is the local URL Confluent's managed MCP allowlist accepts
+      - {containerPort: 30021, hostPort: 19021}   # Control Center

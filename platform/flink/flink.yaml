@@ -1,0 +1,85 @@
+# Flink on Confluent Platform, managed declaratively through CFK (the Flink SQL
+# controllers are a CFK preview feature, enabled in scripts/deploy.sh).
+apiVersion: platform.confluent.io/v1beta1
+kind: CMFRestClass
+metadata:
+  name: cmfrestclass
+  namespace: confluent
+spec:
+  cmfRest:
+    endpoint: http://cmf-service.confluent.svc.cluster.local:80
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkEnvironment
+metadata:
+  name: demo-env
+  namespace: confluent
+spec:
+  kubernetesNamespace: confluent
+  flinkApplicationDefaults:
+    spec:
+      flinkConfiguration:
+        taskmanager.numberOfTaskSlots: "4"
+  cmfRestClassRef:
+    name: cmfrestclass
+    namespace: confluent
+---
+# Exposes the local Kafka cluster + Schema Registry to Flink SQL as catalog "kafka-cat",
+# database "local".
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkKafkaCatalog
+metadata:
+  name: kafka-cat
+  namespace: confluent
+spec:
+  flinkEnvironment: demo-env
+  srInstance:
+    connectionConfig:
+      schema.registry.url: http://schemaregistry.confluent.svc.cluster.local:8081
+  cmfRestClassRef:
+    name: cmfrestclass
+    namespace: confluent
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkKafkaDatabase
+metadata:
+  name: local
+  namespace: confluent
+spec:
+  flinkEnvironment: demo-env
+  catalogRef:
+    name: kafka-cat
+  ddlEnvironments:          # allow CREATE TABLE (= create topic + schema) from this environment
+    - demo-env
+  kafkaCluster:
+    connectionConfig:
+      bootstrap.servers: kafka.confluent.svc.cluster.local:9071
+  cmfRestClassRef:
+    name: cmfrestclass
+    namespace: confluent
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: FlinkComputePool
+metadata:
+  name: pool
+  namespace: confluent
+spec:
+  flinkEnvironment: demo-env
+  type: DEDICATED
+  clusterSpec:
+    flinkVersion: v1_19                          # CMF runs SQL statements on cp-flink-sql,
+    image: confluentinc/cp-flink-sql:1.19-cp12    # published for Flink 1.19 only
+    flinkConfiguration:
+      taskmanager.numberOfTaskSlots: "4"
+      execution.checkpointing.interval: "10s"   # CMF requires checkpointing for INSERT INTO
+    jobManager:
+      resource:
+        cpu: 1
+        memory: 1024m
+    taskManager:
+      resource:
+        cpu: 2
+        memory: 2048m
+  cmfRestClassRef:
+    name: cmfrestclass
+    namespace: confluent

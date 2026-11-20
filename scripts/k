@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# kubectl for the demo cluster, which is deliberately not in ~/.kube/config (see config.env).
+#
+# Usage: scripts/k <kubectl arguments>     e.g.  scripts/k -n confluent get pods
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+exec kubectl --context "$CTX" "$@"

@@ -1,0 +1,19 @@
+# mcp-confluent: the agent's governed access to the local Confluent Platform cluster.
+# The mcp-agent identity is held by the MCP server, not handed to the agent's shell.
+connections:
+  local-cp:
+    type: direct
+    description: "Payments platform - local Confluent Platform"
+    kafka:
+      bootstrap_servers: "127.0.0.1:30092"
+      cluster_id: "YWlEZXZEZW1vQ2x1c3Rlcg"
+      rest_endpoint: "http://localhost:18090"
+      # Used for SASL/PLAIN on the Kafka listener and basic auth on the REST API.
+      auth:
+        type: api_key
+        key: "mcp-agent"
+        secret: "${MCP_AGENT_PASSWORD}"
+      extra_properties:
+        security.protocol: "SASL_PLAINTEXT"   # the default would be SASL_SSL
+    schema_registry:
+      endpoint: "http://localhost:18081"

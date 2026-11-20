@@ -1,0 +1,9 @@
+# Helm values for Confluent Manager for Apache Flink (CMF).
+# The built-in MCP server is served at /cmf/mcp/v1alpha1 (requests 3 and 5 deploy Flink SQL through it).
+cmf:
+  mcp:
+    enabled: true
+    writeTools:
+      enabled: true    # the agent creates Flink statements; start real teams read-only
+    logs:
+      enabled: false   # pod logs can carry query payloads and PII

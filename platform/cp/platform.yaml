@@ -1,0 +1,210 @@
+# Confluent Platform: KRaft controller + 3 brokers + Schema Registry + Connect + Control Center.
+# A demo, not a secure deployment: no TLS, no RBAC. Only the external Kafka listener and the Kafka REST
+# API require a password (users in credentials.yaml.tmpl); in-cluster listeners are open.
+apiVersion: platform.confluent.io/v1beta1
+kind: KRaftController
+metadata:
+  name: kraftcontroller
+  namespace: confluent
+spec:
+  clusterID: "YWlEZXZEZW1vQ2x1c3Rlcg"   # fixed: platform/agent/mcp-confluent.yaml.tmpl and the scripts reference it
+  replicas: 1
+  dataVolumeCapacity: 2Gi
+  image:
+    application: confluentinc/cp-server:8.4.0
+    init: confluentinc/confluent-init-container:3.4.0
+  podTemplate:
+    resources:
+      requests: {memory: 512Mi, cpu: 100m}
+      limits: {memory: 1Gi}
+  dependencies:
+    metricsClient:
+      url: http://controlcenter-ng.confluent.svc.cluster.local:9090
+  configOverrides:
+    server:
+      - metric.reporters=io.confluent.telemetry.reporter.TelemetryReporter
+      - confluent.telemetry.exporter._c3.type=http
+      - confluent.telemetry.exporter._c3.enabled=true
+      - confluent.telemetry.exporter._c3.metrics.include=io.confluent.kafka.server.request.(?!.*delta).*|io.confluent.kafka.server.server.broker.state|io.confluent.kafka.server.replica.manager.leader.count|io.confluent.kafka.server.request.queue.size|io.confluent.kafka.server.broker.topic.failed.produce.requests.rate.1.min|io.confluent.kafka.server.tier.archiver.total.lag|io.confluent.kafka.server.request.total.time.ms.p99|io.confluent.kafka.server.broker.topic.failed.fetch.requests.rate.1.min|io.confluent.kafka.server.broker.topic.total.fetch.requests.rate.1.min|io.confluent.kafka.server.partition.caught.up.replicas.count|io.confluent.kafka.server.partition.observer.replicas.count|io.confluent.kafka.server.tier.tasks.num.partitions.in.error|io.confluent.kafka.server.broker.topic.bytes.out.rate.1.min|io.confluent.kafka.server.request.total.time.ms.p95|io.confluent.kafka.server.controller.active.controller.count|io.confluent.kafka.server.session.expire.listener.zookeeper.disconnects.total|io.confluent.kafka.server.request.total.time.ms.p999|io.confluent.kafka.server.controller.active.broker.count|io.confluent.kafka.server.request.handler.pool.request.handler.avg.idle.percent.rate.1.min|io.confluent.kafka.server.session.expire.listener.zookeeper.disconnects.rate.1.min|io.confluent.kafka.server.controller.unclean.leader.elections.rate.1.min|io.confluent.kafka.server.replica.manager.partition.count|io.confluent.kafka.server.controller.unclean.leader.elections.total|io.confluent.kafka.server.partition.replicas.count|io.confluent.kafka.server.broker.topic.total.produce.requests.rate.1.min|io.confluent.kafka.server.controller.offline.partitions.count|io.confluent.kafka.server.socket.server.network.processor.avg.idle.percent|io.confluent.kafka.server.partition.under.replicated|io.confluent.kafka.server.log.log.start.offset|io.confluent.kafka.server.log.tier.size|io.confluent.kafka.server.log.size|io.confluent.kafka.server.tier.fetcher.bytes.fetched.total|io.confluent.kafka.server.request.total.time.ms.p50|io.confluent.kafka.server.tenant.consumer.lag.offsets|io.confluent.kafka.server.session.expire.listener.zookeeper.expires.rate.1.min|io.confluent.kafka.server.log.log.end.offset|io.confluent.kafka.server.broker.topic.bytes.in.rate.1.min|io.confluent.kafka.server.partition.under.min.isr|io.confluent.kafka.server.partition.in.sync.replicas.count|io.confluent.telemetry.http.exporter.batches.dropped|io.confluent.telemetry.http.exporter.items.total|io.confluent.telemetry.http.exporter.items.succeeded|io.confluent.telemetry.http.exporter.send.time.total.millis|io.confluent.kafka.server.controller.leader.election.rate.(?!.*delta).*|io.confluent.telemetry.http.exporter.batches.failed
+      - confluent.telemetry.exporter._c3.client.base.url=http://controlcenter-ng.confluent.svc.cluster.local:9090/api/v1/otlp
+      - confluent.telemetry.exporter._c3.client.compression=gzip
+      - confluent.telemetry.exporter._c3.api.key=dummy
+      - confluent.telemetry.exporter._c3.api.secret=dummy
+      - confluent.telemetry.exporter._c3.buffer.pending.batches.max=80
+      - confluent.telemetry.exporter._c3.buffer.batch.items.max=4000
+      - confluent.telemetry.exporter._c3.buffer.inflight.submissions.max=10
+      - confluent.telemetry.metrics.collector.interval.ms=60000
+      - confluent.telemetry.remoteconfig._confluent.enabled=false
+      - confluent.consumer.lag.emitter.enabled=true
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: Kafka
+metadata:
+  name: kafka
+  namespace: confluent
+spec:
+  replicas: 3
+  dataVolumeCapacity: 10Gi
+  image:
+    application: confluentinc/cp-server:8.4.0
+    init: confluentinc/confluent-init-container:3.4.0
+  podTemplate:
+    resources:
+      requests: {memory: 1Gi, cpu: 200m}
+      limits: {memory: 2Gi}
+  listeners:
+    external:                    # what the laptop sees: username/password required
+      authentication:
+        type: plain
+        jaasConfig:
+          secretRef: kafka-external-users
+      externalAccess:
+        type: nodePort
+        nodePort:
+          # An IPv4 address, not localhost: kind publishes the ports on IPv4 only, and clients
+          # resolving localhost try ::1 first and log a refused connection every time.
+          host: 127.0.0.1
+          nodePortOffset: 30092      # bootstrap 30092, brokers 30093-30095
+  services:
+    kafkaRest:                   # embedded Kafka REST API, also password-protected
+      authentication:
+        type: basic
+        basic:
+          secretRef: kafka-rest-users
+          roles: ["admin"]
+  dependencies:
+    kRaftController:
+      clusterRef:
+        name: kraftcontroller
+    metricsClient:
+      url: http://controlcenter-ng.confluent.svc.cluster.local:9090
+  configOverrides:
+    server:
+      - confluent.balancer.enable=false
+      - metric.reporters=io.confluent.telemetry.reporter.TelemetryReporter
+      - confluent.telemetry.exporter._c3.type=http
+      - confluent.telemetry.exporter._c3.enabled=true
+      - confluent.telemetry.exporter._c3.metrics.include=io.confluent.kafka.server.request.(?!.*delta).*|io.confluent.kafka.server.server.broker.state|io.confluent.kafka.server.replica.manager.leader.count|io.confluent.kafka.server.request.queue.size|io.confluent.kafka.server.broker.topic.failed.produce.requests.rate.1.min|io.confluent.kafka.server.tier.archiver.total.lag|io.confluent.kafka.server.request.total.time.ms.p99|io.confluent.kafka.server.broker.topic.failed.fetch.requests.rate.1.min|io.confluent.kafka.server.broker.topic.total.fetch.requests.rate.1.min|io.confluent.kafka.server.partition.caught.up.replicas.count|io.confluent.kafka.server.partition.observer.replicas.count|io.confluent.kafka.server.tier.tasks.num.partitions.in.error|io.confluent.kafka.server.broker.topic.bytes.out.rate.1.min|io.confluent.kafka.server.request.total.time.ms.p95|io.confluent.kafka.server.controller.active.controller.count|io.confluent.kafka.server.session.expire.listener.zookeeper.disconnects.total|io.confluent.kafka.server.request.total.time.ms.p999|io.confluent.kafka.server.controller.active.broker.count|io.confluent.kafka.server.request.handler.pool.request.handler.avg.idle.percent.rate.1.min|io.confluent.kafka.server.session.expire.listener.zookeeper.disconnects.rate.1.min|io.confluent.kafka.server.controller.unclean.leader.elections.rate.1.min|io.confluent.kafka.server.replica.manager.partition.count|io.confluent.kafka.server.controller.unclean.leader.elections.total|io.confluent.kafka.server.partition.replicas.count|io.confluent.kafka.server.broker.topic.total.produce.requests.rate.1.min|io.confluent.kafka.server.controller.offline.partitions.count|io.confluent.kafka.server.socket.server.network.processor.avg.idle.percent|io.confluent.kafka.server.partition.under.replicated|io.confluent.kafka.server.log.log.start.offset|io.confluent.kafka.server.log.tier.size|io.confluent.kafka.server.log.size|io.confluent.kafka.server.tier.fetcher.bytes.fetched.total|io.confluent.kafka.server.request.total.time.ms.p50|io.confluent.kafka.server.tenant.consumer.lag.offsets|io.confluent.kafka.server.session.expire.listener.zookeeper.expires.rate.1.min|io.confluent.kafka.server.log.log.end.offset|io.confluent.kafka.server.broker.topic.bytes.in.rate.1.min|io.confluent.kafka.server.partition.under.min.isr|io.confluent.kafka.server.partition.in.sync.replicas.count|io.confluent.telemetry.http.exporter.batches.dropped|io.confluent.telemetry.http.exporter.items.total|io.confluent.telemetry.http.exporter.items.succeeded|io.confluent.telemetry.http.exporter.send.time.total.millis|io.confluent.kafka.server.controller.leader.election.rate.(?!.*delta).*|io.confluent.telemetry.http.exporter.batches.failed
+      - confluent.telemetry.exporter._c3.client.base.url=http://controlcenter-ng.confluent.svc.cluster.local:9090/api/v1/otlp
+      - confluent.telemetry.exporter._c3.client.compression=gzip
+      - confluent.telemetry.exporter._c3.api.key=dummy
+      - confluent.telemetry.exporter._c3.api.secret=dummy
+      - confluent.telemetry.exporter._c3.buffer.pending.batches.max=80
+      - confluent.telemetry.exporter._c3.buffer.batch.items.max=4000
+      - confluent.telemetry.exporter._c3.buffer.inflight.submissions.max=10
+      - confluent.telemetry.metrics.collector.interval.ms=60000
+      - confluent.telemetry.remoteconfig._confluent.enabled=false
+      - confluent.consumer.lag.emitter.enabled=true
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: SchemaRegistry
+metadata:
+  name: schemaregistry
+  namespace: confluent
+spec:
+  replicas: 1
+  image:
+    application: confluentinc/cp-schema-registry:8.4.0
+    init: confluentinc/confluent-init-container:3.4.0
+  externalAccess:
+    type: nodePort
+    nodePort:
+      host: localhost
+      nodePortOffset: 30081
+  dependencies:
+    kafka:                       # explicit: auto-discovery would pick the password-protected external listener
+      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+  podTemplate:
+    resources:
+      requests: {memory: 512Mi, cpu: 100m}
+      limits: {memory: 1Gi}
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: Connect
+metadata:
+  name: connect
+  namespace: confluent
+spec:
+  replicas: 1
+  image:
+    application: confluentinc/cp-server-connect:8.4.0
+    init: confluentinc/confluent-init-container:3.4.0
+  build:
+    type: onDemand
+    onDemand:
+      plugins:
+        confluentHub:
+          - name: kafka-connect-datagen
+            owner: confluentinc
+            version: 0.7.1
+  externalAccess:
+    type: nodePort
+    nodePort:
+      host: localhost
+      nodePortOffset: 30083
+  podTemplate:
+    resources:
+      requests: {memory: 1Gi, cpu: 200m}
+      limits: {memory: 2Gi}
+    probe:
+      liveness:
+        initialDelaySeconds: 120
+      readiness:
+        initialDelaySeconds: 60
+  dependencies:
+    kafka:
+      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+    schemaRegistry:
+      url: http://schemaregistry.confluent.svc.cluster.local:8081
+  configOverrides:
+    server:
+      - config.storage.replication.factor=3
+      - offset.storage.replication.factor=3
+      - status.storage.replication.factor=3
+---
+# Control Center (next-gen) with its Prometheus + Alertmanager. The brokers push their
+# metrics to Prometheus through the telemetry exporter configured above.
+apiVersion: platform.confluent.io/v1beta1
+kind: ControlCenter
+metadata:
+  name: controlcenter-ng
+  namespace: confluent
+spec:
+  replicas: 1
+  dataVolumeCapacity: 10Gi
+  image:
+    application: confluentinc/cp-enterprise-control-center-next-gen:2.7.0
+    init: confluentinc/confluent-init-container:3.4.0
+  externalAccess:
+    type: nodePort
+    nodePort:
+      host: localhost
+      nodePortOffset: 30021
+  podTemplate:
+    resources:
+      requests: {memory: 1Gi, cpu: 200m}
+      limits: {memory: 2Gi}
+  services:
+    prometheus:
+      image: confluentinc/cp-enterprise-prometheus:2.7.0
+      pvc:
+        dataVolumeCapacity: 10Gi
+    alertmanager:
+      image: confluentinc/cp-enterprise-alertmanager:2.7.0
+  dependencies:
+    prometheusClient:
+      url: http://controlcenter-ng.confluent.svc.cluster.local:9090
+    alertManagerClient:
+      url: http://controlcenter-ng.confluent.svc.cluster.local:9093
+    kafka:
+      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+    schemaRegistry:
+      url: http://schemaregistry.confluent.svc.cluster.local:8081
+    connect:
+      - name: connect
+        url: http://connect.confluent.svc.cluster.local:8083
+  configOverrides:
+    server:
+      - confluent.controlcenter.internal.topics.replication=3
+      - confluent.controlcenter.cmf.enable=True
+      - confluent.controlcenter.cmf.url=http://cmf-service.confluent.svc.cluster.local:80

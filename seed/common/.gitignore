@@ -1,0 +1,9 @@
+.env
+target/
+__pycache__/
+.venv/
+.kube/
+.run/
+config.yaml
+.claude/settings.local.json
+.bob/mcp-confluent.yaml
